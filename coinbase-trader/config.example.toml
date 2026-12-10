@@ -1,0 +1,43 @@
+# coinbase-trader configuration. Copy to config.toml and edit.
+# Every value shown is the built-in default.
+
+# "paper"   : simulated fills against real Coinbase prices; nothing is sent (default)
+# "sandbox" : sends orders to api-sandbox.coinbase.com, which answers with static fake data.
+#             It checks the request plumbing only; balances and fills are not real.
+# "live"    : real orders on your Coinbase account, only when [live] enabled = true AND
+#             COINBASE_TRADER_LIVE_CONFIRM="I accept that this can lose real money" AND
+#             COINBASE_API_KEY_NAME / COINBASE_API_PRIVATE_KEY are set in the environment.
+mode = "paper"
+state_dir = "state"
+
+[strategy]
+# One equal sleeve per product; all must share a quote currency. Run `coinbase-trader products --quote CAD`
+# (or USDC, USD) to see which pairs your account can trade.
+products = ["BTC-USD", "ETH-USD"]
+sma_days = 50
+vol_days = 30
+target_vol = 0.40
+max_weight = 1.0
+rebalance_band = 0.10
+
+[risk]
+capital_cap = 1000.0          # the most the bot ever treats as its money, in the quote currency
+min_order = 10.0
+max_order = 500.0
+max_orders_per_day = 4
+daily_loss_limit_pct = 0.05   # no new buys for the rest of the UTC day
+max_drawdown_pct = 0.25       # kill switch + sell everything the bot bought
+max_data_age_hours = 36.0
+max_spread_pct = 0.005
+limit_slippage_pct = 0.005
+
+[costs]
+taker_fee = 0.006             # `coinbase-trader check` prints your real tier
+slippage = 0.001
+
+[paper]
+starting_cash = 1000.0
+
+[live]
+enabled = false
+max_order = 100.0             # extra per-order cap in live mode

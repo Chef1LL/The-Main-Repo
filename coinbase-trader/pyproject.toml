@@ -1,0 +1,20 @@
+[project]
+name = "coinbase-trader"
+version = "0.1.0"
+description = "Daily trend-following crypto trader for Coinbase Advanced Trade (paper by default)"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+live = ["cryptography>=41"]   # only needed to sign requests for sandbox-with-keys or live mode
+dev = ["pytest", "cryptography>=41"]
+
+[project.scripts]
+coinbase-trader = "coinbase_trader.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["coinbase_trader"]
