@@ -1,0 +1,64 @@
+# spy-trader configuration. Copy to config.toml and edit.
+# Every value shown is the built-in default unless noted.
+
+# "paper"    : simulated fills, nothing leaves your computer (default)
+# "approval" : writes order tickets you submit yourself via Questrade push-to-approve
+# "alpaca-paper": sends real orders to your Alpaca *paper* account (simulated money),
+#              using Alpaca market data; needs APCA_API_KEY_ID / APCA_API_SECRET_KEY in the env
+# "live"     : sends orders through [live] broker (Questrade REST is partner-only; Alpaca
+#              live needs an Alpaca live account), and only when [live] enabled = true AND the env var
+#              SPY_TRADER_LIVE_CONFIRM="I accept that this can lose real money" is set
+mode = "paper"
+data_source = "auto"       # "auto", "questrade" or "alpaca"
+state_dir = "state"
+
+[strategy]
+underlying = "SPY"
+min_dte = 30
+max_dte = 45
+target_dte = 38
+short_delta = 0.16
+max_short_delta = 0.22
+width_pct = 0.007          # $5 wide at SPY ~700
+min_credit_pct = 0.08
+vix_min = 0.0
+vix_max = 40.0
+trend_sma_days = 0         # e.g. 200 to only sell puts above the 200-day average
+take_profit_pct = 0.75
+stop_loss_mult = 2.0
+exit_dte = 14
+entry_price_improve = 0.3
+exit_price_improve = 0.5
+
+[risk]
+account_equity = 25000.0
+max_risk_per_trade_pct = 0.02
+max_risk_per_trade_usd = 500.0
+max_total_risk_pct = 0.06
+max_open_positions = 3
+max_contracts_per_order = 2
+max_new_positions_per_day = 1
+daily_loss_limit_usd = 500.0
+max_leg_bid_ask = 0.25
+max_leg_bid_ask_pct = 0.15
+max_quote_age_sec = 120
+entry_window_et = ["10:00", "15:30"]
+exit_window_et = ["09:45", "15:55"]
+
+[costs]
+commission_per_contract = 0.05
+paper_slippage_frac = 0.25
+
+[questrade]
+token_file = "~/.spy_trader/questrade_token.json"
+practice = false
+account_number = ""
+
+[alpaca]
+data_feed = "indicative"   # free real-time derived quotes; "opra" needs a paid plan
+stock_feed = "iex"
+
+[live]
+enabled = false
+broker = "questrade"       # or "alpaca"
+max_contracts = 1

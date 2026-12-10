@@ -1,0 +1,19 @@
+[project]
+name = "spy-trader"
+version = "0.1.0"
+description = "Automated SPY put credit spread trader for Questrade (paper by default)"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+spy-trader = "spy_trader.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["spy_trader", "spy_trader.brokers"]
