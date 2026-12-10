@@ -1,0 +1,20 @@
+[project]
+name = "vol-desk"
+version = "0.1.0"
+description = "GEX / dealer-positioning options screen (research only)"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+yahoo = ["yfinance"]
+dev = ["pytest"]
+
+[project.scripts]
+vol-desk = "vol_desk.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["vol_desk"]
