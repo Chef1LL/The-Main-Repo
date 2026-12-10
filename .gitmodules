@@ -28,3 +28,9 @@
 [submodule "external/quant-trading"]
 	path = external/quant-trading
 	url = https://github.com/je-suis-tm/quant-trading.git
+[submodule "external/shotcut"]
+	path = external/shotcut
+	url = https://github.com/mltframework/shotcut.git
+[submodule "external/postiz"]
+	path = external/postiz
+	url = https://github.com/gitroomhq/postiz-app.git
