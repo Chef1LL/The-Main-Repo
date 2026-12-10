@@ -12,7 +12,8 @@ state_dir = "state"
 
 [strategy]
 # One equal sleeve per product; all must share a quote currency. Run `coinbase-trader products --quote CAD`
-# (or USDC, USD) to see which pairs your account can trade.
+# (or USDC, USD) to see which pairs your account can trade. Canada: there is no BTC-CAD/ETH-CAD, so use
+# ["BTC-USDC", "ETH-USDC"] after converting CAD to USDC (USDC-CAD).
 products = ["BTC-USD", "ETH-USD"]
 sma_days = 50
 vol_days = 30

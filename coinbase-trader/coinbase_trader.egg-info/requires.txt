@@ -1,0 +1,7 @@
+
+[dev]
+pytest
+cryptography>=41
+
+[live]
+cryptography>=41

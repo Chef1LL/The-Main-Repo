@@ -48,7 +48,9 @@ python -m coinbase_trader check                     # read-only: key works? bala
 
 1. **Account**: Coinbase serves Canadian spot customers. Check which pairs you can trade with
    `products --quote CAD` and `--quote USDC`, then set `[strategy] products` to pairs that share one
-   quote currency (e.g. `BTC-CAD`/`ETH-CAD`). Coinbase's Canadian futures launch (Sept 2026) is limited
+   quote currency. As of Dec 2026 the public product list has no `BTC-CAD` or `ETH-CAD`: the only CAD
+   pair is `USDC-CAD`. A Canadian account converts CAD to USDC and trades `BTC-USDC`/`ETH-USDC`, so set
+   `products = ["BTC-USDC", "ETH-USDC"]` and read `capital_cap` and the order limits as USDC. Coinbase's Canadian futures launch (Sept 2026) is limited
    to very large accounts; this bot only trades spot.
 2. **A separate portfolio**: in Coinbase, create a portfolio just for the bot, move the money it may use
    into it, and scope the API key to that portfolio. That caps the damage of any bug at that balance.
