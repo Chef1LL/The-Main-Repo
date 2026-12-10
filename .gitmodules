@@ -1,0 +1,30 @@
+[submodule "external/optopsy"]
+	path = external/optopsy
+	url = https://github.com/goldspanlabs/optopsy.git
+[submodule "external/python-option-calculator"]
+	path = external/python-option-calculator
+	url = https://github.com/yzoz/python-option-calculator.git
+[submodule "external/backtrader"]
+	path = external/backtrader
+	url = https://github.com/mementum/backtrader.git
+[submodule "external/cutebacktests"]
+	path = external/cutebacktests
+	url = https://github.com/cutemarkets/cutebacktests.git
+[submodule "external/QuantDinger"]
+	path = external/QuantDinger
+	url = https://github.com/OpenByteInc/QuantDinger.git
+[submodule "external/pandas-datareader"]
+	path = external/pandas-datareader
+	url = https://github.com/pydata/pandas-datareader.git
+[submodule "external/Options_Trading_ML"]
+	path = external/Options_Trading_ML
+	url = https://github.com/nataliaburrey/Options_Trading_ML.git
+[submodule "external/ibkr-options-volatility-trading"]
+	path = external/ibkr-options-volatility-trading
+	url = https://github.com/mcf-long-short/ibkr-options-volatility-trading.git
+[submodule "external/StockSharp"]
+	path = external/StockSharp
+	url = https://github.com/StockSharp/StockSharp.git
+[submodule "external/quant-trading"]
+	path = external/quant-trading
+	url = https://github.com/je-suis-tm/quant-trading.git
