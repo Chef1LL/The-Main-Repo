@@ -4,7 +4,8 @@
 # "paper"   : simulated fills against real Coinbase prices; nothing is sent (default)
 # "sandbox" : sends orders to api-sandbox.coinbase.com, which answers with static fake data.
 #             It checks the request plumbing only; balances and fills are not real.
-# "live"    : real orders on your Coinbase account, only when [live] enabled = true AND
+# "live"    : real orders on your Coinbase account. Every live order is first PROPOSED and is sent only
+#             after an explicit `approve <id>` (see [approval]). Live also needs [live] enabled = true AND
 #             COINBASE_TRADER_LIVE_CONFIRM="I accept that this can lose real money" AND
 #             COINBASE_API_KEY_NAME / COINBASE_API_PRIVATE_KEY are set in the environment.
 mode = "paper"
@@ -42,3 +43,9 @@ starting_cash = 1000.0
 [live]
 enabled = false
 max_order = 100.0             # extra per-order cap in live mode
+
+[approval]
+# Live mode always needs approval: `run` only proposes, `approve <id>` sends one order, `reject <id>` drops it.
+required = false              # set true to rehearse the same propose/approve flow in paper or sandbox
+expires_hours = 6.0           # an unapproved proposal is dropped after this (and by the next run)
+max_price_move_pct = 0.02     # approval refused if the price moved more than 2% since the proposal

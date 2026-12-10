@@ -22,6 +22,7 @@ class State:
     cash: float | None = None                                   # paper mode only
     holdings: dict[str, float] = field(default_factory=dict)    # base currency -> amount the bot bought
     open_orders: dict[str, dict] = field(default_factory=dict)  # order id -> {product, side, applied}
+    proposals: dict[str, dict] = field(default_factory=dict)    # proposal id -> proposed order awaiting approval
 
     @classmethod
     def load(cls, path: str | Path) -> "State":

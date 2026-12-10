@@ -317,8 +317,80 @@ def test_live_order_cap(tmp_path, monkeypatch):
     fake = FakeCoinbase()
     st = State.load(c.state_dir)
     rep = engine.run_cycle(c, st, CoinbaseBroker(c, fake), {"BTC-USD": candles(uptrend())}, NOW)
+    assert fake.orders == []                                   # live never sends without approval
+    engine.approve(c, st, CoinbaseBroker(c, fake), rep.orders[0]["id"], NOW)
     size, price = float(fake.orders[0][2]), float(fake.orders[0][3])
     assert size * price <= 50.0 + 1e-6
+
+
+# ---------------------------------------------------------------- approvals
+def live_setup(tmp_path, price=50_000.0):
+    c = cfg(tmp_path, mode="live")
+    c.live.enabled = True
+    fake = FakeCoinbase(price)
+    st = State.load(c.state_dir)
+    rep = engine.run_cycle(c, st, CoinbaseBroker(c, fake), {"BTC-USD": candles(uptrend())}, NOW)
+    return c, fake, st, rep
+
+
+def test_live_cycle_only_proposes_with_reasoning_and_sizing(tmp_path):
+    c, fake, st, rep = live_setup(tmp_path)
+    assert fake.orders == [] and st.orders_today == 0
+    (prop,) = st.proposals.values()
+    assert prop["side"] == "BUY" and prop["size"] > 0 and prop["notional"] <= c.live.max_order + 1e-6
+    assert "50d avg" in prop["reason"] and prop["target_pct_of_sleeve"] > prop["current_pct_of_sleeve"]
+    assert rep.orders[0]["status"] == "PROPOSED"
+    assert State.load(c.state_dir).proposals                     # survives to the approve command
+
+
+def test_approve_sends_once_and_reject_sends_nothing(tmp_path):
+    c, fake, st, rep = live_setup(tmp_path)
+    pid = rep.orders[0]["id"]
+    out = engine.approve(c, st, CoinbaseBroker(c, fake), pid, NOW + timedelta(minutes=5), who="Ryan")
+    assert len(fake.orders) == 1 and out.orders[0]["approved_by"] == "Ryan"
+    again = engine.approve(c, st, CoinbaseBroker(c, fake), pid, NOW + timedelta(minutes=6))
+    assert len(fake.orders) == 1 and again.orders == []           # one approval, one order
+    c2, fake2, st2, rep2 = live_setup(tmp_path / "b")
+    assert "nothing sent" in engine.reject(st2, rep2.orders[0]["id"])
+    assert st2.proposals == {} and fake2.orders == []
+
+
+def test_approval_refused_when_expired_or_price_moved(tmp_path):
+    c, fake, st, rep = live_setup(tmp_path)
+    pid = rep.orders[0]["id"]
+    out = engine.approve(c, st, CoinbaseBroker(c, fake), pid, NOW + timedelta(hours=7))
+    assert fake.orders == [] and "expired" in out.lines[-1]
+    c, fake, st, rep = live_setup(tmp_path / "b")
+    fake.price *= 1.05
+    out = engine.approve(c, st, CoinbaseBroker(c, fake), rep.orders[0]["id"], NOW)
+    assert fake.orders == [] and "price moved" in out.lines[-1]
+
+
+def test_approval_rechecks_kill_switch_and_caps(tmp_path):
+    c, fake, st, rep = live_setup(tmp_path)
+    st.kill("stop")
+    out = engine.approve(c, st, CoinbaseBroker(c, fake), rep.orders[0]["id"], NOW)
+    assert fake.orders == [] and "kill switch" in out.lines[-1]
+    c, fake, st, rep = live_setup(tmp_path / "b")
+    c.live.max_order = 20.0                                       # caps tightened after the proposal
+    engine.approve(c, st, CoinbaseBroker(c, fake), rep.orders[0]["id"], NOW)
+    size, price = float(fake.orders[0][2]), float(fake.orders[0][3])
+    assert size * price <= 20.0 + 1e-6 and size <= rep.orders[0]["size"]
+
+
+def test_new_cycle_replaces_old_proposals_and_paper_can_rehearse(tmp_path):
+    c, fake, st, rep = live_setup(tmp_path)
+    old = rep.orders[0]["id"]
+    engine.run_cycle(c, st, CoinbaseBroker(c, fake), {"BTC-USD": candles(uptrend())}, NOW + timedelta(days=1))
+    assert old not in st.proposals and len(st.proposals) == 1
+    p = cfg(tmp_path / "p")
+    p.approval.required = True
+    closes = {"BTC-USD": candles(uptrend())}
+    pst, br = paper(p, closes)
+    prep = engine.run_cycle(p, pst, br, closes, NOW)
+    assert pst.holdings == {} and prep.orders[0]["status"] == "PROPOSED"
+    engine.approve(p, pst, br, prep.orders[0]["id"], NOW)
+    assert pst.holdings["BTC"] > 0
 
 
 # ---------------------------------------------------------------- config & backtest
