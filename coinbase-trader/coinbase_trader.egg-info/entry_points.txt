@@ -1,0 +1,2 @@
+[console_scripts]
+coinbase-trader = coinbase_trader.cli:main

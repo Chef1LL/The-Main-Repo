@@ -57,6 +57,14 @@ class LiveConfig:
 
 
 @dataclass
+class ApprovalConfig:
+    # Live mode ALWAYS needs approval. Set required = true to rehearse the same flow in paper/sandbox.
+    required: bool = False
+    expires_hours: float = 6.0       # a proposal not approved within this is dropped
+    max_price_move_pct: float = 0.02  # refuse an approval if the price moved more than 2% since the proposal
+
+
+@dataclass
 class TraderConfig:
     mode: str = "paper"
     state_dir: str = "state"
@@ -65,6 +73,11 @@ class TraderConfig:
     costs: CostConfig = field(default_factory=CostConfig)
     paper: PaperConfig = field(default_factory=PaperConfig)
     live: LiveConfig = field(default_factory=LiveConfig)
+    approval: ApprovalConfig = field(default_factory=ApprovalConfig)
+
+    @property
+    def needs_approval(self) -> bool:
+        return self.mode == "live" or self.approval.required
 
     @property
     def quote_currency(self) -> str:
@@ -89,6 +102,9 @@ class TraderConfig:
             raise ValueError("need capital_cap > 0 and 0 <= min_order < max_order")
         if not 0 < r.daily_loss_limit_pct < 1 or not 0 < r.max_drawdown_pct < 1:
             raise ValueError("loss limits must be fractions between 0 and 1")
+        a = self.approval
+        if a.expires_hours <= 0 or not 0 < a.max_price_move_pct < 1:
+            raise ValueError("need approval.expires_hours > 0 and 0 < approval.max_price_move_pct < 1")
 
 
 def _build(cls, data: dict[str, Any]):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -62,6 +63,52 @@ def cmd_run(cfg, args) -> int:
     return 0
 
 
+def _broker_for_approval(cfg, state):
+    client = CoinbaseClient(sandbox=cfg.mode == "sandbox")
+    last = {}
+    if cfg.mode == "paper":
+        pub = CoinbaseClient()
+        last = {p: pub.product(p).price for p in cfg.strategy.products}
+    return make_broker(cfg, state, last, client)
+
+
+def cmd_pending(cfg, args) -> int:
+    state = State.load(cfg.state_dir)
+    props = list(state.proposals.values())
+    if args.json:
+        print(json.dumps(props, indent=2))
+        return 0
+    if not props:
+        print("no proposals waiting for approval")
+    for pr in props:
+        print(f"{pr['id']}: {pr['side']} {pr['size']:g} {pr['product']} (~{pr['notional']:,.2f} {pr['quote_currency']}, "
+              f"limit {pr['limit']:,.2f}) [{pr['mode']}], expires {pr['expires']}\n    why: {pr['reason']}; "
+              f"{pr['current_pct_of_sleeve']:.0%} -> {pr['target_pct_of_sleeve']:.0%} of a {pr['sleeve']:,.2f} sleeve")
+    return 0
+
+
+def cmd_approve(cfg, args) -> int:
+    state = State.load(cfg.state_dir)
+    if args.id not in state.proposals:
+        print(f"no pending proposal {args.id}; run `pending` to see what is waiting", file=sys.stderr)
+        return 2
+    try:
+        broker = _broker_for_approval(cfg, state)
+    except (LiveNotArmed, CoinbaseError) as e:
+        print(e, file=sys.stderr)
+        return 2
+    rep = engine.approve(cfg, state, broker, args.id, _now(args), who=args.by or "")
+    print(f"[{cfg.mode}] approve {args.id}")
+    for line in rep.lines:
+        print("  " + line)
+    return 0 if rep.orders else 1
+
+
+def cmd_reject(cfg, args) -> int:
+    print(engine.reject(State.load(cfg.state_dir), args.id, who=args.by or ""))
+    return 0
+
+
 def cmd_status(cfg, args) -> int:
     state = State.load(cfg.state_dir)
     print(f"mode {cfg.mode}, kill switch {'ON' if state.killed else 'off'}"
@@ -72,7 +119,9 @@ def cmd_status(cfg, args) -> int:
     print(f"keys in environment: {'yes' if keys_present() else 'no'}")
     print(f"bot holdings: {state.holdings or '{}'}" + (f", paper cash {state.cash:,.2f}" if state.cash is not None else ""))
     print(f"day {state.day}, start equity {state.day_start_equity}, peak {state.peak_equity}, "
-          f"orders today {state.orders_today}, open orders {len(state.open_orders)}")
+          f"orders today {state.orders_today}, open orders {len(state.open_orders)}, "
+          f"proposals waiting {len(state.proposals)}")
+    print("approval: " + ("required for every order" if cfg.needs_approval else "off (orders go straight out)"))
     return 0
 
 
@@ -135,6 +184,14 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--candles-dir", help="paper only: read <product>.csv (date,close) instead of the API")
     r.add_argument("--now", help="ISO time to pretend it is (testing)")
     sub.add_parser("status")
+    pe = sub.add_parser("pending", help="list proposed orders waiting for approval")
+    pe.add_argument("--json", action="store_true")
+    for name, hlp in (("approve", "send one proposed order, after re-checking every limit"),
+                      ("reject", "drop one proposed order; nothing is sent")):
+        a = sub.add_parser(name, help=hlp)
+        a.add_argument("id")
+        a.add_argument("--by", help="who approved, for the journal")
+        a.add_argument("--now", help="ISO time to pretend it is (testing)")
     k = sub.add_parser("kill", help="stop new buys; --flatten also sells the bot's coins next run")
     k.add_argument("--flatten", action="store_true")
     k.add_argument("--reason")
@@ -150,4 +207,5 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     return {"run": cmd_run, "status": cmd_status, "kill": cmd_kill, "resume": cmd_resume, "check": cmd_check,
-            "products": cmd_products, "backtest": cmd_backtest}[args.cmd](cfg, args)
+            "products": cmd_products, "pending": cmd_pending,
+            "approve": cmd_approve, "reject": cmd_reject, "backtest": cmd_backtest}[args.cmd](cfg, args)

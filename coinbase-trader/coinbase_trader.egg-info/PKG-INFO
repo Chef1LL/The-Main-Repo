@@ -1,0 +1,10 @@
+Metadata-Version: 2.4
+Name: coinbase-trader
+Version: 0.1.0
+Summary: Daily trend-following crypto trader for Coinbase Advanced Trade (paper by default)
+Requires-Python: >=3.11
+Provides-Extra: live
+Requires-Dist: cryptography>=41; extra == "live"
+Provides-Extra: dev
+Requires-Dist: pytest; extra == "dev"
+Requires-Dist: cryptography>=41; extra == "dev"

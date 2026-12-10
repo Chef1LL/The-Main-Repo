@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from .coinbase import Candle, OrderResult, round_down
 from .config import TraderConfig
@@ -65,6 +65,9 @@ def run_cycle(cfg: TraderConfig, state: State, broker, closes: dict[str, list[Ca
     s, r = cfg.strategy, cfg.risk
     rep = Report()
     rep.lines += reconcile(state, broker)
+    for pid in list(state.proposals):          # a new cycle replaces any proposal still waiting
+        state.journal("proposal_superseded", proposal_id=pid)
+        state.proposals.pop(pid)
 
     quotes = {p: broker.quote(p) for p in s.products}
     cash = broker.quote_balance()
@@ -144,20 +147,141 @@ def run_cycle(cfg: TraderConfig, state: State, broker, closes: dict[str, list[Ca
         if size <= 0 or size < info.base_min_size:
             rep.add(f"{p}: {side.lower()} size {size:g} below the exchange minimum, skipped")
             continue
-        cid = f"cbt-{now:%Y%m%d}-{p}-{side}-{state.orders_today + 1}"
-        state.open_orders[cid] = {"product": p, "side": side, "applied": 0.0}
-        res = broker.submit(p, side, size, price, cid)
-        if res.order_id != cid:
-            state.open_orders[res.order_id] = state.open_orders.pop(cid)
-        state.orders_today += 1
-        got = _apply_fill(state, res.order_id, res)
-        if res.status not in ("OPEN", "PENDING", "QUEUED", "SUBMITTED"):
-            state.open_orders.pop(res.order_id, None)
-        order = {"product": p, "side": side, "size": size, "limit": round(price, 2), "status": res.status,
-                 "filled": got, "avg_price": res.average_price, "fees": res.fees, "order_id": res.order_id}
-        rep.orders.append(order)
-        state.journal("order", mode=cfg.mode, **order)
-        rep.add(f"{p}: {side} {size:g} @ limit {price:,.2f} -> {res.status}"
-                + (f", filled {got:g} @ {res.average_price:,.2f}" if got else ""))
+        if cfg.needs_approval:
+            _propose(cfg, state, rep, now, p, side, size, price, q.mid, w, cur_w, why, sleeve)
+            continue
+        _place(cfg, state, broker, rep, now, p, side, size, price)
+    state.save()
+    return rep
+
+
+# ---------------------------------------------------------------- orders and approvals
+def _place(cfg, state: State, broker, rep: Report, now: datetime, p: str, side: str, size: float, price: float,
+           **extra) -> dict:
+    cid = f"cbt-{now:%Y%m%d}-{p}-{side}-{state.orders_today + 1}"
+    state.open_orders[cid] = {"product": p, "side": side, "applied": 0.0}
+    res = broker.submit(p, side, size, price, cid)
+    if res.order_id != cid:
+        state.open_orders[res.order_id] = state.open_orders.pop(cid)
+    state.orders_today += 1
+    got = _apply_fill(state, res.order_id, res)
+    if res.status not in ("OPEN", "PENDING", "QUEUED", "SUBMITTED"):
+        state.open_orders.pop(res.order_id, None)
+    order = {"product": p, "side": side, "size": size, "limit": round(price, 2), "status": res.status,
+             "filled": got, "avg_price": res.average_price, "fees": res.fees, "order_id": res.order_id, **extra}
+    rep.orders.append(order)
+    state.journal("order", mode=cfg.mode, **order)
+    rep.add(f"{p}: {side} {size:g} @ limit {price:,.2f} -> {res.status}"
+            + (f", filled {got:g} @ {res.average_price:,.2f}" if got else ""))
+    return order
+
+
+def _propose(cfg, state: State, rep: Report, now: datetime, p: str, side: str, size: float, price: float,
+             mid: float, w: float, cur_w: float, why: str, sleeve: float) -> None:
+    pid = f"{now:%Y%m%d}-{_base(p)}-{side.lower()}"
+    prop = {
+        "id": pid, "mode": cfg.mode, "product": p, "side": side, "size": size,
+        "notional": round(size * mid, 2), "quote_currency": cfg.quote_currency,
+        "ref_mid": mid, "limit": round(price, 2), "reason": why,
+        "target_pct_of_sleeve": round(w, 4), "current_pct_of_sleeve": round(cur_w, 4), "sleeve": round(sleeve, 2),
+        "created": now.isoformat(timespec="seconds"),
+        "expires": (now + timedelta(hours=cfg.approval.expires_hours)).isoformat(timespec="seconds"),
+    }
+    state.proposals[pid] = prop
+    state.journal("proposal", **prop)
+    rep.orders.append({**prop, "status": "PROPOSED"})
+    rep.add(f"{p}: PROPOSED {side} {size:g} (~{prop['notional']:,.2f} {cfg.quote_currency}) "
+            f"to go from {cur_w:.0%} to {w:.0%} of the sleeve; id {pid}, needs approval by {prop['expires']}")
+
+
+def _parse(ts: str) -> datetime:
+    d = datetime.fromisoformat(ts)
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def reject(state: State, pid: str, who: str = "") -> str:
+    prop = state.proposals.pop(pid, None)
+    if prop is None:
+        return f"no pending proposal {pid}"
+    state.journal("proposal_rejected", proposal_id=pid, by=who)
+    state.save()
+    return f"rejected {pid}: nothing sent"
+
+
+def approve(cfg: TraderConfig, state: State, broker, pid: str, now: datetime, who: str = "") -> Report:
+    """Send one approved proposal, re-checking every limit against the price and balances right now.
+
+    The order can come out smaller than proposed (caps, cash, holdings) but never larger, and it is
+    refused outright if the proposal expired, the price moved too far, or a buy is blocked.
+    """
+    r = cfg.risk
+    rep = Report()
+    rep.lines += reconcile(state, broker)
+    prop = state.proposals.get(pid)
+    if prop is None:
+        rep.add(f"no pending proposal {pid} (it may have expired, been replaced by a newer run, or been used)")
+        return rep
+
+    def refuse(msg: str) -> Report:
+        state.proposals.pop(pid, None)
+        state.journal("approval_refused", proposal_id=pid, by=who, why=msg)
+        state.save()
+        rep.add(f"{pid}: NOT sent: {msg}")
+        return rep
+
+    if prop["mode"] != cfg.mode:
+        return refuse(f"proposed in {prop['mode']} mode but the bot is now in {cfg.mode} mode")
+    if now > _parse(prop["expires"]):
+        return refuse(f"expired at {prop['expires']}; wait for the next run")
+    p, side = prop["product"], prop["side"]
+    q = broker.quote(p)
+    move = q.mid / prop["ref_mid"] - 1
+    if abs(move) > cfg.approval.max_price_move_pct:
+        return refuse(f"price moved {move:+.1%} since the proposal (limit {cfg.approval.max_price_move_pct:.0%})")
+    info = broker.info(p)
+    if info.trading_disabled:
+        return refuse("trading is disabled on Coinbase for this pair")
+    today = now.date().isoformat()
+    orders_today = state.orders_today if state.day == today else 0
+    if side == "BUY":
+        blocked = []
+        if state.killed:
+            blocked.append("kill switch on")
+        if state.halted_day == today:
+            blocked.append("daily loss limit")
+        if orders_today >= r.max_orders_per_day:
+            blocked.append(f"{orders_today} orders today, max {r.max_orders_per_day}")
+        if q.spread_pct > r.max_spread_pct:
+            blocked.append(f"spread {q.spread_pct:.2%} > {r.max_spread_pct:.2%}")
+        if blocked:
+            return refuse("buy blocked: " + "; ".join(blocked))
+        cash = broker.quote_balance()
+        held_value = 0.0
+        for prod in cfg.strategy.products:
+            amt = state.holdings.get(_base(prod), 0.0)
+            if broker.name != "paper":
+                amt = min(amt, broker.base_balance(_base(prod)))
+            if amt:
+                held_value += amt * broker.quote(prod).mid
+        budget = max(min(cash, r.capital_cap - held_value), 0.0)
+        limit = r.max_order if cfg.mode != "live" else min(r.max_order, cfg.live.max_order)
+        price = q.ask * (1 + r.limit_slippage_pct)
+        notional = min(prop["size"] * price, limit, budget / (1 + cfg.costs.taker_fee))
+        if notional < r.min_order:
+            return refuse(f"buy of {notional:,.2f} is below min_order {r.min_order:,.2f} after re-checking cash and caps")
+        size = min(round_down(notional / price, info.base_increment), prop["size"])
+    else:
+        price = q.bid * (1 - r.limit_slippage_pct)
+        held = state.holdings.get(_base(p), 0.0)
+        if broker.name != "paper":
+            held = min(held, broker.base_balance(_base(p)))
+        size = round_down(min(prop["size"], held), info.base_increment)
+    if size <= 0 or size < info.base_min_size:
+        return refuse(f"{side.lower()} size {size:g} is below the exchange minimum")
+    if state.day != today:
+        state.day, state.orders_today = today, 0
+    state.proposals.pop(pid)
+    state.journal("proposal_approved", proposal_id=pid, by=who, size=size, limit=round(price, 2))
+    _place(cfg, state, broker, rep, now, p, side, size, price, proposal_id=pid, approved_by=who)
     state.save()
     return rep
