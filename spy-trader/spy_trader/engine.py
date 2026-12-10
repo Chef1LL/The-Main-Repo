@@ -156,3 +156,29 @@ def cancel(state: State, ref: str) -> Position:
     state.journal("cancel", id=pos.id, ref=ref)
     state.save()
     return pos
+
+
+def reconcile(state: State, broker, cfg: TraderConfig, today) -> list[str]:
+    """Read back submitted broker orders: record fills, drop dead orders.
+
+    Works with any broker that has ``order_state(ref)``; others are left for the
+    manual ``confirm`` and ``cancel`` commands.
+    """
+    lines: list[str] = []
+    if not hasattr(broker, "order_state"):
+        return lines
+    for p in [p for p in state.positions if p.pending_ref and p.status in ("pending_open", "pending_close")]:
+        ref = p.pending_ref
+        status, price = broker.order_state(ref)
+        if status == "filled":
+            if price is None:
+                price = p.entry_credit if p.status == "pending_open" else (p.last_mark or 0.0)
+            fees = 2 * p.qty * cfg.costs.commission_per_contract
+            pos = confirm(state, ref, price, fees, today)
+            lines.append(f"{pos.id}: order {ref} filled at {price:.2f}, now {pos.status}")
+        elif status == "dead":
+            pos = cancel(state, ref)
+            lines.append(f"{pos.id}: order {ref} did not fill, {'dropped' if pos.status == 'pending_open' else 'reopened'}")
+        else:
+            lines.append(f"{p.id}: order {ref} still working")
+    return lines

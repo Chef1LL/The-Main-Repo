@@ -3,10 +3,13 @@
 
 # "paper"    : simulated fills, nothing leaves your computer (default)
 # "approval" : writes order tickets you submit yourself via Questrade push-to-approve
-# "live"     : sends orders through the Questrade REST API (partner accounts only),
-#              and only when [live] enabled = true AND the env var
+# "alpaca-paper": sends real orders to your Alpaca *paper* account (simulated money),
+#              using Alpaca market data; needs APCA_API_KEY_ID / APCA_API_SECRET_KEY in the env
+# "live"     : sends orders through [live] broker (Questrade REST is partner-only; Alpaca
+#              live needs an Alpaca live account), and only when [live] enabled = true AND the env var
 #              SPY_TRADER_LIVE_CONFIRM="I accept that this can lose real money" is set
 mode = "paper"
+data_source = "auto"       # "auto", "questrade" or "alpaca"
 state_dir = "state"
 
 [strategy]
@@ -51,6 +54,11 @@ token_file = "~/.spy_trader/questrade_token.json"
 practice = false
 account_number = ""
 
+[alpaca]
+data_feed = "indicative"   # free real-time derived quotes; "opra" needs a paid plan
+stock_feed = "iex"
+
 [live]
 enabled = false
+broker = "questrade"       # or "alpaca"
 max_contracts = 1

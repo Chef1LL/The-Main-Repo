@@ -10,7 +10,9 @@ from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any
 
-MODES = ("paper", "approval", "live")
+MODES = ("paper", "approval", "alpaca-paper", "live")
+DATA_SOURCES = ("auto", "questrade", "alpaca")
+LIVE_BROKERS = ("questrade", "alpaca")
 LIVE_CONFIRM_ENV = "SPY_TRADER_LIVE_CONFIRM"
 LIVE_CONFIRM_VALUE = "I accept that this can lose real money"
 
@@ -69,24 +71,37 @@ class QuestradeConfig:
 
 
 @dataclass
+class AlpacaConfig:
+    data_feed: str = "indicative"             # "opra" needs a paid Alpaca data plan
+    stock_feed: str = "iex"                   # "sip" needs a paid plan
+
+
+@dataclass
 class LiveConfig:
     enabled: bool = False
+    broker: str = "questrade"                 # "questrade" (partner API only) or "alpaca"
     max_contracts: int = 1                    # extra hard cap that applies only in live mode
 
 
 @dataclass
 class TraderConfig:
     mode: str = "paper"
+    data_source: str = "auto"   # auto: Alpaca for alpaca-paper and Alpaca live, Questrade otherwise
     state_dir: str = "state"
     strategy: StrategyConfig = field(default_factory=StrategyConfig)
     risk: RiskConfig = field(default_factory=RiskConfig)
     costs: CostConfig = field(default_factory=CostConfig)
     questrade: QuestradeConfig = field(default_factory=QuestradeConfig)
+    alpaca: AlpacaConfig = field(default_factory=AlpacaConfig)
     live: LiveConfig = field(default_factory=LiveConfig)
 
     def validate(self) -> None:
         if self.mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, got {self.mode!r}")
+        if self.data_source not in DATA_SOURCES:
+            raise ValueError(f"data_source must be one of {DATA_SOURCES}")
+        if self.live.broker not in LIVE_BROKERS:
+            raise ValueError(f"[live] broker must be one of {LIVE_BROKERS}")
         s, r = self.strategy, self.risk
         if not 0 < s.short_delta <= s.max_short_delta < 0.5:
             raise ValueError("need 0 < short_delta <= max_short_delta < 0.5")
@@ -100,6 +115,14 @@ class TraderConfig:
             raise ValueError("contract and position limits must be at least 1")
         if not 0 < r.max_risk_per_trade_pct <= r.max_total_risk_pct <= 1:
             raise ValueError("need 0 < max_risk_per_trade_pct <= max_total_risk_pct <= 1")
+
+
+def resolved_data_source(cfg: TraderConfig) -> str:
+    if cfg.data_source != "auto":
+        return cfg.data_source
+    if cfg.mode == "alpaca-paper" or (cfg.mode == "live" and cfg.live.broker == "alpaca"):
+        return "alpaca"
+    return "questrade"
 
 
 def _build(cls, data: dict[str, Any]):

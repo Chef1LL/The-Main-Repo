@@ -14,8 +14,9 @@ from pathlib import Path
 
 from . import engine
 from .brokers import LiveNotArmed, live_gate_problems, make_broker
-from .config import load_config
+from .config import load_config, resolved_data_source
 from .models import MarketContext
+from .alpaca import AlpacaClient, keys_present as alpaca_keys_present
 from .questrade_rest import QuestradeClient, load_chain_file
 from .risk import ET, in_window, utcnow
 from .state import State
@@ -27,12 +28,22 @@ def _state(cfg) -> State:
     return State.load(cfg.state_dir)
 
 
-def _gather(cfg, args, client: QuestradeClient | None):
-    """Return (chain, context) from a chain file or the Questrade REST API."""
+def _gather(cfg, args, client):
+    """Return (chain, context) from a chain file, Alpaca market data or the Questrade REST API."""
     s = cfg.strategy
     if args.chain_file:
         chain = load_chain_file(args.chain_file)
         return chain, MarketContext(vix=args.vix, sma=args.sma)
+    if isinstance(client, AlpacaClient):
+        today = utcnow().astimezone(ET).date()
+        spot = client.spot(s.underlying)
+        chain = client.chain(s.underlying, today, s.min_dte, s.max_dte, spot * 0.80, spot * 1.0)
+        sma = args.sma
+        if sma is None and s.trend_sma_days:
+            closes = client.daily_closes(s.underlying, s.trend_sma_days)
+            if len(closes) >= s.trend_sma_days:
+                sma = sum(closes[-s.trend_sma_days:]) / s.trend_sma_days
+        return chain, MarketContext(vix=args.vix, sma=sma)
     if client is None:
         raise SystemExit("no market data: pass --chain-file, or run `auth` to set up the Questrade REST API")
     today = utcnow().astimezone(ET).date()
@@ -47,15 +58,20 @@ def _gather(cfg, args, client: QuestradeClient | None):
     return chain, MarketContext(vix=args.vix, sma=sma)
 
 
-def _client(cfg) -> QuestradeClient | None:
+def _client(cfg):
+    if resolved_data_source(cfg) == "alpaca":
+        if not alpaca_keys_present():
+            raise SystemExit("Alpaca data needs APCA_API_KEY_ID and APCA_API_SECRET_KEY in the environment")
+        live = cfg.mode == "live" and cfg.live.broker == "alpaca"
+        return AlpacaClient(paper=not live, data_feed=cfg.alpaca.data_feed, stock_feed=cfg.alpaca.stock_feed)
     c = QuestradeClient(cfg.questrade.token_file, cfg.questrade.practice)
     return c if c.token_file.exists() else None
 
 
 def cmd_run(cfg, args) -> int:
     state = _state(cfg)
-    if cfg.mode == "live" and args.chain_file:
-        print("live mode needs REST quotes (contract ids differ from the connector's); drop --chain-file",
+    if cfg.mode in ("live", "alpaca-paper") and args.chain_file:
+        print(f"{cfg.mode} mode needs broker quotes (contract ids differ from the connector's); drop --chain-file",
               file=sys.stderr)
         return 2
     client = _client(cfg) if not args.chain_file else None
@@ -64,11 +80,18 @@ def cmd_run(cfg, args) -> int:
     except LiveNotArmed as e:
         print(e, file=sys.stderr)
         return 2
-    chain, ctx = _gather(cfg, args, client)
     now = utcnow() if args.now is None else datetime.fromisoformat(args.now)
+    equity = None
+    if isinstance(client, AlpacaClient):
+        acct_equity = client.equity()          # also checks the keys and that the account can trade
+        if broker.real:
+            equity = acct_equity               # live: size from the real account
+    for line in engine.reconcile(state, broker, cfg, now.astimezone(ET).date()):
+        print("  " + line)
+    chain, ctx = _gather(cfg, args, client)
     if ctx.vix is None:
         print("note: no --vix given, VIX filter skipped")
-    rep = engine.run_cycle(cfg, state, broker, chain, ctx, now, check_hours=not args.ignore_hours,
+    rep = engine.run_cycle(cfg, state, broker, chain, ctx, now, equity=equity, check_hours=not args.ignore_hours,
                            check_age=not args.chain_file)
     print(f"[{cfg.mode}] {now.astimezone(ET):%Y-%m-%d %H:%M} ET  SPY {chain.spot:.2f}")
     for line in rep.lines:

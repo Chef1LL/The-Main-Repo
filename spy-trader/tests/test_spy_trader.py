@@ -276,3 +276,125 @@ def test_backtest_runs_on_synthetic_series():
     st = res.stats()
     assert st["trades"] > 5
     assert st["win_rate"] > 0.5        # steady uptrend at VIX 18: puts expire worthless
+
+
+# ---- Alpaca ---------------------------------------------------------------
+from spy_trader.alpaca import AlpacaClient, occ_symbol, parse_occ, quote_from_snapshot  # noqa: E402
+from spy_trader.brokers.alpaca import AlpacaBroker  # noqa: E402
+from spy_trader.config import resolved_data_source  # noqa: E402
+
+
+class FakeAlpaca:
+    """Fake urlopen: serves a snapshot chain built from the Questrade fixture, records orders."""
+
+    def __init__(self, chain):
+        self.chain = chain
+        self.orders: dict[str, dict] = {}
+        self.posted: list[dict] = []
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, req, timeout=None):
+        import io
+        url, method = req.full_url, req.get_method()
+        self.calls.append((method, url))
+        assert req.get_header("Apca-api-key-id") == "k"
+        path = url.split("?")[0]
+        if path.endswith("/v2/account"):
+            body = {"equity": "100000", "trading_blocked": False}
+        elif "/quotes/latest" in path:
+            body = {"quote": {"bp": self.chain.spot - 0.01, "ap": self.chain.spot + 0.01}}
+        elif "/options/snapshots/" in path:
+            body = {"snapshots": {
+                occ_symbol("SPY", q.expiry, "P", q.strike): {
+                    "latestQuote": {"bp": q.bid, "ap": q.ask, "t": "2026-12-10T17:38:29.123456789Z"},
+                    "greeks": {"delta": q.delta}, "impliedVolatility": q.iv}
+                for q in self.chain.quotes}, "next_page_token": None}
+        elif path.endswith("/v2/orders") and method == "POST":
+            order = json.loads(req.data)
+            self.posted.append(order)
+            oid = f"o{len(self.posted)}"
+            self.orders[oid] = {"id": oid, "status": "accepted", "filled_avg_price": None}
+            body = self.orders[oid]
+        elif "/v2/orders/" in path:
+            body = self.orders[path.rsplit("/", 1)[1]]
+        else:
+            raise AssertionError(f"unexpected call {method} {url}")
+        return _Resp(json.dumps(body).encode())
+
+
+class _Resp:
+    def __init__(self, data):
+        self.data = data
+
+    def read(self):
+        return self.data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+@pytest.fixture
+def alpaca_env(monkeypatch):
+    monkeypatch.setenv("APCA_API_KEY_ID", "k")
+    monkeypatch.setenv("APCA_API_SECRET_KEY", "s")
+
+
+def test_occ_symbols_roundtrip():
+    assert parse_occ("SPY270115P00655000") == ("SPY", date(2027, 1, 15), "P", 655.0)
+    assert occ_symbol("SPY", date(2027, 1, 15), "P", 652.5) == "SPY270115P00652500"
+    q = quote_from_snapshot("SPY270115P00655000", {"latestQuote": {"bp": 1.0, "ap": 1.1,
+                                                                  "t": "2026-12-10T17:00:00.123456789Z"}})
+    assert q.mid == pytest.approx(1.05) and q.quote_time.tzinfo is not None
+
+
+def test_alpaca_chain_and_spread_order(chain, state, alpaca_env):
+    fake = FakeAlpaca(chain)
+    client = AlpacaClient(paper=True, opener=fake)
+    ac = client.chain("SPY", TODAY, 30, 45, 600, 720)
+    assert len(ac.quotes) == len(chain.quotes) and all(q.contract_id.startswith("SPY27") for q in ac.quotes)
+    c = replace(cfg(), mode="alpaca-paper")
+    assert resolved_data_source(c) == "alpaca"
+    broker = make_broker(c, state, client)
+    assert isinstance(broker, AlpacaBroker) and not broker.real
+    engine.run_cycle(c, state, broker, ac, MarketContext(vix=24.6), NOW, check_age=False)
+    assert all(u.startswith("https://paper-api.alpaca.markets") or "data.alpaca" in u for _, u in fake.calls)
+    order = fake.posted[0]
+    assert order["order_class"] == "mleg" and order["type"] == "limit" and order["time_in_force"] == "day"
+    assert float(order["limit_price"]) < 0                      # credit is negative in mleg orders
+    assert [(l["side"], l["position_intent"]) for l in order["legs"]] == [
+        ("sell", "sell_to_open"), ("buy", "buy_to_open")]
+    pos = state.positions[0]
+    assert pos.status == "pending_open" and pos.pending_ref == "o1"
+
+    # still working: nothing changes
+    assert "still working" in engine.reconcile(state, broker, c, TODAY)[0]
+    # filled: the real fill price is recorded
+    fake.orders["o1"].update(status="filled", filled_avg_price="-0.52")
+    engine.reconcile(state, broker, c, TODAY)
+    assert pos.status == "open" and pos.entry_credit == 0.52 and pos.pending_ref is None
+
+
+def test_alpaca_expired_entry_is_dropped(chain, state, alpaca_env):
+    fake = FakeAlpaca(chain)
+    client = AlpacaClient(paper=True, opener=fake)
+    c = replace(cfg(), mode="alpaca-paper")
+    broker = make_broker(c, state, client)
+    engine.run_cycle(c, state, broker, client.chain("SPY", TODAY, 30, 45, 600, 720), MarketContext(vix=24.6),
+                     NOW, check_age=False)
+    fake.orders["o1"]["status"] = "expired"
+    engine.reconcile(state, broker, c, TODAY)
+    assert state.positions == []
+
+
+def test_alpaca_live_needs_every_gate(state, monkeypatch):
+    c = replace(cfg(), mode="live", live=replace(TraderConfig().live, enabled=True, broker="alpaca"))
+    monkeypatch.delenv("APCA_API_KEY_ID", raising=False)
+    monkeypatch.setenv(LIVE_CONFIRM_ENV, LIVE_CONFIRM_VALUE)
+    problems = live_gate_problems(c, state)
+    assert any("APCA_API_KEY_ID" in p for p in problems)
+    assert not any("account_number" in p for p in problems)
+    with pytest.raises(LiveNotArmed):
+        make_broker(c, state)
