@@ -233,3 +233,33 @@ def test_decision_close_allowed_even_when_risk_blocked():
     pos = {"side": "short", "entry": 101000, "qty": 0.01, "stop": 101500, "take_profit": 100000}
     out = decide(snap(open_positions=[pos], risk={"blocking_reasons": ["kill"]}), zero_fee(), NOW)
     assert out["action"] == "close"
+
+
+def test_coinbase_broker_with_mock_client(tmp_path, monkeypatch):
+    from btc_gap_bot.execution import CoinbaseBroker, LIVE_CONFIRM_ENV, LIVE_CONFIRM_VALUE
+
+    class Resp(dict):
+        def to_dict(self):
+            return dict(self)
+
+    calls = []
+
+    class Client:
+        def limit_order_gtc_buy(self, **kw):
+            calls.append(("limit_buy", kw))
+            return Resp(success=True, success_response={"order_id": "ex-1"})
+
+        def trigger_bracket_order_gtc_sell(self, **kw):
+            calls.append(("bracket_sell", kw))
+            raise TimeoutError("network")
+
+    monkeypatch.setenv(LIVE_CONFIRM_ENV, LIVE_CONFIRM_VALUE)
+    b = CoinbaseBroker(cfg(live_trading=True), OrderLedger(str(tmp_path / "o.jsonl")), client=Client())
+    r = b.submit(OrderRecord("c1", "BTC-USD", "BUY", "entry", "limit", 0.0123456789, limit_price=90000.123))
+    assert r.status == "OPEN" and r.exchange_order_id == "ex-1"
+    assert calls[0][1]["post_only"] is True and calls[0][1]["base_size"] == "0.01234567"
+    assert calls[0][1]["limit_price"] == "90000.12"
+    r2 = b.submit(OrderRecord("c2", "BTC-USD", "SELL", "bracket", "bracket", 0.01, limit_price=95000, stop_price=88000))
+    assert r2.status == "UNKNOWN"                       # timeout -> never blindly resubmitted
+    b.submit(OrderRecord("c2", "BTC-USD", "SELL", "bracket", "bracket", 0.01, limit_price=95000, stop_price=88000))
+    assert len(calls) == 2

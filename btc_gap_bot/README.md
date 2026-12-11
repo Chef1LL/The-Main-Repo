@@ -87,7 +87,7 @@ which is why most small gaps get rejected. Update `maker_fee`/`taker_fee` if you
 ```python
 from btc_gap_bot.decision import decide_json
 print(decide_json(snapshot))   # see decision.py docstring for the snapshot schema
-# {"action":"open_short","confidence":0.6,"entry_zone":[101900.0,102500.0],
+# {"action":"open_short","confidence":0.6,"entry_zone":[101900.0,102200.0],
 #  "invalidation_price":102500.0,"take_profit":100000.0,"rationale":"fade impulse up-gap ..."}
 ```
 Missing price, timestamp, ATR, gaps, positions or risk state; stale data; malformed
