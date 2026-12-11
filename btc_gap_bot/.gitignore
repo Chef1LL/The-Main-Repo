@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+state/
+logs/
+data/
+.env
+KILL
