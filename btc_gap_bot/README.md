@@ -5,8 +5,10 @@ Detects Bitcoin price gaps, decides between a **fade** (bet the gap fills) and a
 fees included, and runs everything through a risk and execution-safety layer.
 **Paper trading is the default.** Real orders need three separate opt-ins.
 
-> No backtest in this repo proves an edge yet. Read "Honest expectations" before
-> putting money behind it.
+> **Real-data result (2026-12-11):** on Coinbase BTC-USD hourly candles from Jan 2023 to
+> Dec 2026 the strategy loses money in every window, before and after fees. See
+> `reports/backtest.md` (train-tuned) and `reports/backtest_defaults.md` (defaults).
+> Read "Honest expectations" before putting money behind it.
 
 ## Layout
 

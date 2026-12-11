@@ -263,3 +263,17 @@ def test_coinbase_broker_with_mock_client(tmp_path, monkeypatch):
     assert r2.status == "UNKNOWN"                       # timeout -> never blindly resubmitted
     b.submit(OrderRecord("c2", "BTC-USD", "SELL", "bracket", "bracket", 0.01, limit_price=95000, stop_price=88000))
     assert len(calls) == 2
+
+
+def test_csv_round_trip_keeps_timestamps(tmp_path):
+    import pandas as pd
+    from btc_gap_bot.data import save_csv, load_csv, validate_candles
+
+    idx = pd.date_range("2024-01-01", periods=5, freq="h", tz="UTC").as_unit("us")
+    df = pd.DataFrame({"open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5, "volume": 10.0}, index=idx)
+    path = tmp_path / "c.csv"
+    save_csv(df, str(path))
+    back = load_csv(str(path))
+    assert len(back) == 5
+    assert back.index[0] == pd.Timestamp("2024-01-01", tz="UTC")
+    assert validate_candles(back, 3600) == []

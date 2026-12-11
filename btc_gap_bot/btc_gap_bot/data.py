@@ -99,7 +99,7 @@ def closed_candles(df: pd.DataFrame, bar_seconds: int, now: Optional[float] = No
     if df.empty:
         return df
     now = time.time() if now is None else now
-    bar_end = df.index.view("int64") // 10**9 + bar_seconds
+    bar_end = _epoch_seconds(df.index) + bar_seconds
     return df[bar_end <= now]
 
 
@@ -112,10 +112,21 @@ def candle_staleness_bars(df: pd.DataFrame, bar_seconds: int, now: Optional[floa
     return max(0.0, (now - last_end) / bar_seconds)
 
 
+def _epoch_seconds(index: pd.DatetimeIndex) -> np.ndarray:
+    """Unix seconds for a DatetimeIndex whatever its unit.
+
+    pandas 2+/3 may store the index as datetime64[s]/[ms]/[us] instead of [ns], so
+    ``index.view("int64") // 10**9`` is wrong (it returned 1 for every 2023-26 bar
+    on pandas 3, breaking CSV round trips, the staleness check and hole detection).
+    """
+    epoch = pd.Timestamp(0, tz=index.tz) if index.tz is not None else pd.Timestamp(0)
+    return np.asarray((index - epoch) // pd.Timedelta(seconds=1), dtype="int64")
+
+
 def save_csv(df: pd.DataFrame, path: str) -> None:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     out = df.copy()
-    out.insert(0, "start", out.index.view("int64") // 10**9)
+    out.insert(0, "start", _epoch_seconds(out.index))
     out.to_csv(path, index=False)
 
 
@@ -133,7 +144,7 @@ def validate_candles(df: pd.DataFrame, bar_seconds: int) -> List[str]:
     bad = (df["high"] < df[["open", "close"]].max(axis=1)) | (df["low"] > df[["open", "close"]].min(axis=1))
     if bad.any():
         issues.append(f"{int(bad.sum())} candles with inconsistent OHLC")
-    gaps = np.diff(df.index.view("int64") // 10**9)
+    gaps = np.diff(_epoch_seconds(df.index))
     missing = int((gaps > bar_seconds).sum())
     if missing:
         issues.append(f"{missing} missing-bar holes in history")
