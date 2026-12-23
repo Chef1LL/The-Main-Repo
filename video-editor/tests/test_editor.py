@@ -2,6 +2,7 @@ import asyncio
 import json
 import subprocess
 import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
@@ -143,7 +144,7 @@ def test_timeline_file(built, footage):
     ids = [r.get("id") for r in resources]
     assert len(ids) == len(set(ids))
     for asset in assets.values():
-        path = urllib.parse.unquote(urllib.parse.urlsplit(asset.find("media-rep").get("src")).path)
+        path = urllib.request.url2pathname(urllib.parse.urlsplit(asset.find("media-rep").get("src")).path)
         assert Path(path).is_file()
     clips = root.findall(".//spine/asset-clip")
     frame = Fraction(1001, 30000)

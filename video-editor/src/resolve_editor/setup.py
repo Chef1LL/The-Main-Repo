@@ -110,12 +110,46 @@ def install_community() -> dict | None:
     if done.returncode:  # it also reports failure when it is installed but can't reach Resolve
         print("The community server is installed, but could not reach Resolve. That is expected on free Resolve, "
               "or when Resolve is closed or not installed yet.")
-    return {"command": str(python), "args": [str(server)]}
+    # Without this, Resolve on Windows can load a different Python than the server's and crash.
+    home = {"PYTHONHOME": sys.base_prefix} if platform.system() == "Windows" else {}
+    return {"command": str(python), "args": [str(server)], "env": home}
+
+
+def resolve_can_find_python() -> bool:
+    """On Windows, Resolve only runs scripts with a Python listed in the registry, which uv's own copy is not."""
+    if platform.system() != "Windows":
+        return True
+    import winreg
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, r"Software\Python\PythonCore") as key:
+                if winreg.QueryInfoKey(key)[0]:
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def install_bridge(community: dict) -> None:
+    """Add the script that lets Claude into free Resolve 21.0 and older. Resolve itself is not changed."""
+    if not resolve_can_find_python():
+        print("Installing Python where Resolve can find it...")
+        done = subprocess.run(["winget", "install", "--id", "Python.Python.3.12", "--exact", "--source", "winget",
+                               "--accept-source-agreements", "--accept-package-agreements"], stdin=subprocess.DEVNULL)
+        if done.returncode or not resolve_can_find_python():
+            raise SystemExit("Python did not install. Get it from python.org, then run this again.")
+    script = community_folder() / "scripts" / "install_resolve_bridge.py"
+    env = {**os.environ, **community.get("env", {})}
+    if subprocess.run([community["command"], str(script)], env=env, stdin=subprocess.DEVNULL).returncode:
+        raise SystemExit("The bridge did not install. See the message above.")
+    print("Bridge installed. Restart Resolve, open a project, then choose Workspace > Scripts > resolve_bridge.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-community", action="store_true", help="leave out the community Resolve server")
+    parser.add_argument("--bridge", action="store_true",
+                        help="also let Claude control free Resolve 21.0 or older, through its Scripts menu")
     parser.add_argument("--check", action="store_true", help="only report what is installed")
     options = parser.parse_args()
     official = RESOLVE_SERVER.get(platform.system())
@@ -130,11 +164,16 @@ def main() -> None:
         raise SystemExit("Install ffmpeg, then run this again.")
     if not claude and not desktop:
         raise SystemExit("Install Claude Desktop or Claude Code, open it once, then run this again.")
-    entries = servers(None if options.no_community else install_community())
+    community = None if options.no_community else install_community()
+    if options.bridge and not community:
+        raise SystemExit("The bridge needs the community server, which is not installed.")
+    entries = servers(community)
     if desktop:
         print("Connected to Claude Desktop:", ", ".join(connect_desktop(desktop, entries)))
     if claude:
         print("Connected to Claude Code:", ", ".join(connect_code(claude, entries)))
+    if options.bridge:
+        install_bridge(community)
     print("\nDone. Quit Claude completely and open it again.")
     if official and official.exists():
         print("In Resolve, set Preferences > System > General > External scripting using to Local.")

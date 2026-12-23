@@ -30,6 +30,9 @@ You have up to three sets of tools. Check which are connected before you plan.
 
 - **With a live server:** import it with `MediaPool.ImportTimelineFromFile(path, {"importSourceClips": True})`.
   Then read the timeline back and check that the clip count and length match and that nothing is offline.
+- **Free Resolve 21.0 or older:** `davinci-resolve-community` works while its bridge is running. If it can't connect,
+  ask the person to open a project and choose Workspace > Scripts > resolve_bridge, which is needed each time Resolve
+  starts. Advise against updating to 21.1, which ends this on the free version.
 - **Free Resolve 21.1 or newer:** no outside program can control it. Tell the person: File > Import > Timeline, choose
   the `.fcpxml`, and accept the defaults. Set the project frame rate to the edit's `fps` first, because Resolve
   locks it once media is in the project.

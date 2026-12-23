@@ -17,6 +17,10 @@ Everything here runs on your computer and costs nothing. Your Claude plan is the
 3. Quit Claude completely and open it again.
 4. Resolve Studio only: set **Preferences > System > General > External scripting using** to **Local**.
 
+**Free Resolve 21.0 or older:** add `--bridge` to the command in step 2 so Claude can work inside Resolve. Then, each
+time you start Resolve, open a project and choose **Workspace > Scripts > resolve_bridge**. Stay on 21.0: from 21.1
+Blackmagic blocks this on the free version.
+
 On a Mac: `brew install uv ffmpeg node`, then `uv sync --no-dev && uv run --no-sync resolve-editor-setup`.
 
 ## What your version of Resolve allows
@@ -25,7 +29,7 @@ On a Mac: `brew install uv ffmpeg node`, then `uv sync --no-dev && uv run --no-s
 |---|---|---|
 | **Studio 21.1 or newer** | Yes | Claude controls Resolve directly through Blackmagic's own connection |
 | **Studio, older** | Yes | Claude controls Resolve directly through the community connection |
-| **Free, 21.0 or older** | Yes | Through the community connection's [in-app bridge](https://github.com/samuelgursky/davinci-resolve-mcp#free-edition-in-app-bridge) |
+| **Free, 21.0 or older** | Yes | Claude works inside Resolve through a bridge you start from the Scripts menu |
 | **Free, 21.1 or newer** | Yes | You choose File > Import > Timeline. Blackmagic closed outside control of the free version |
 
 ## Things to ask for
