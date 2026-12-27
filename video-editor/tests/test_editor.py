@@ -61,6 +61,12 @@ def test_tighten_removes_the_silences(footage):
     assert result["new_seconds"] == pytest.approx(4.2, abs=0.15)
 
 
+def test_sound_is_read_for_transcription(footage):
+    sound = speech._samples(footage["talk"])
+    assert abs(len(sound) / 16000 - 8.008) < 0.1
+    assert abs(sound[8000:24000]).max() > 0.05 and abs(sound[40000:56000]).max() < 0.01  # a tone, then silence
+
+
 def test_tighten_cuts_filler_words(footage):
     words = said(("Um,", 0.5, 0.8), ("hello", 0.9, 1.4))
     result = speech.tighten(footage["talk"], end=2, transcript={"words": words})

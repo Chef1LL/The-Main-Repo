@@ -1,8 +1,11 @@
 """Free local transcription, and finding pauses and filler words to cut."""
 
+import ctypes
 import hashlib
 import json
 import re
+import sys
+import tempfile
 from pathlib import Path
 
 from .media import EditorError, ffmpeg, probe, workspace
@@ -18,22 +21,45 @@ def _cache_file(path: Path, language: str | None, model: str | None) -> Path:
     return folder / f"{path.stem[:60]}-{hashlib.sha256(key.encode()).hexdigest()[:10]}.json"
 
 
+def _samples(path: Path):
+    """The first sound track as 16 kHz mono. Read with ffmpeg, as faster-whisper's own reader breaks with PyAV 19."""
+    import numpy
+
+    with tempfile.TemporaryDirectory() as folder:
+        raw = Path(folder) / "speech.f32"
+        ffmpeg("-i", str(path), "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "f32le", str(raw))
+        return numpy.fromfile(raw, dtype="<f4")
+
+
+def _cuda_ready() -> bool:
+    """Whether the NVIDIA libraries are there. Failing over to the processor after a CUDA error can hang on Windows."""
+    if sys.platform != "win32":
+        return True
+    try:
+        ctypes.WinDLL("cublas64_12.dll")
+    except OSError:
+        return False
+    return True
+
+
 def _run_whisper(path: Path, language: str | None, model: str | None) -> dict:
     import ctranslate2
     from faster_whisper import WhisperModel
+
+    sound = _samples(path)
 
     def attempt(device: str) -> dict:
         size = model or ("large-v3-turbo" if device == "cuda" else "small")
         whisper = WhisperModel(size, device=device, compute_type="float16" if device == "cuda" else "int8")
         segments, info = whisper.transcribe(
-            str(path), language=language, word_timestamps=True, vad_filter=True,
+            sound, language=language, word_timestamps=True, vad_filter=True,
             initial_prompt="Um, uh, so, like, you know." if language in (None, "en") else None,
         )
         words = [{"text": w.word.strip(), "start": round(w.start, 3), "end": round(w.end, 3)}
                  for s in segments for w in s.words or [] if w.word.strip()]
         return {"language": info.language, "model": size, "device": device, "words": words}
 
-    if ctranslate2.get_cuda_device_count():
+    if ctranslate2.get_cuda_device_count() and _cuda_ready():
         try:
             return attempt("cuda")
         except RuntimeError:  # an NVIDIA card without the CUDA libraries installed
