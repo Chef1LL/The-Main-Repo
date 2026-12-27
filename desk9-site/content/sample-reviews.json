@@ -1,0 +1,5 @@
+[
+  {"slug":"sample-charger","name":"Sample wall charger","icon":"charger","verdict":"Keep it","summary":"One or two sentences on whether it earned its spot on the desk.","good":["What it does well","A second strong point"],"bad":["Where it falls short"],"got":"Bought it myself","used":"3 weeks","links":[{"shop":"Example shop","url":"https://example.com/charger","affiliate":true}]},
+  {"slug":"sample-speaker","name":"Sample desk speaker","icon":"speaker","verdict":"Only if","summary":"Who should buy it, and who should keep their money.","good":["What it does well"],"bad":["Where it falls short","Another thing to know"],"got":"Sent free by the brand","used":"2 weeks","links":[{"shop":"Example shop","url":"https://example.com/speaker","affiliate":false}]},
+  {"slug":"sample-lamp","name":"Sample desk lamp","icon":"lamp","verdict":"Skip it","summary":"Why it did not stay, and what would have to change.","good":["What it does well"],"bad":["Where it falls short"],"got":"Bought it myself","used":"10 days","links":[]}
+]
