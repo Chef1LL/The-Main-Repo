@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { check, pages } from './src/pages.mjs';
+import { check, checkTopic, makePages } from './src/pages.mjs';
 
 const dir = new URL('.', import.meta.url).pathname;
 const site = JSON.parse(readFileSync(dir + 'content/site.json'));
+const topics = JSON.parse(readFileSync(dir + 'content/topics.json'));
+const pages = makePages(topics);
 const review = { slug: 'x', name: 'X <b>', icon: 'charger', verdict: 'Keep it', summary: 's', good: [], bad: [], got: 'Bought it myself', used: '1 week', links: [{ shop: 'S', url: 'https://example.com', affiliate: true }] };
 const render = (path, reviews, s = site) => pages.find(p => p.path === path).body(s, reviews, {});
 
@@ -29,4 +31,16 @@ test('incomplete or unsafe reviews stop the build', () => {
   assert.throws(() => check({ ...review, got: undefined }), /got/);
   assert.throws(() => check({ ...review, links: [{ shop: 'S', url: 'https://a.b' }] }), /affiliate/);
   assert.throws(() => render('/reviews/', [{ ...review, links: [{ shop: 'S', url: 'javascript:alert(1)', affiliate: false }] }]), /http/);
+});
+test('every topic gets its own page, listed under Videos', () => {
+  for (const { slug } of topics) {
+    assert.match(readFileSync(dir + `dist/videos/${slug}/index.html`, 'utf8'), /youtube\.com/);
+    assert.ok(render('/videos/', []).includes(`href="/videos/${slug}/"`));
+  }
+  assert.throws(() => checkTopic({ ...topics[0], slug: 'a/b' }), /slug/);
+  assert.throws(() => checkTopic({ ...topics[0], videos: [] }), /videos/);
+});
+test('the JoinBrands link shows only when it is set', () => {
+  assert.match(render('/brands/', []), /joinbrands\.com\/@desk9tech/);
+  assert.doesNotMatch(render('/brands/', [], { ...site, joinbrands: '' }), /JoinBrands/);
 });

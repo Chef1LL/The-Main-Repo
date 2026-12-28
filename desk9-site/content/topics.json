@@ -1,0 +1,34 @@
+[
+  {
+    "slug": "usb-c",
+    "name": "USB-C cables",
+    "title": "What your USB-C cable can really do",
+    "desc": "Three clues that tell you how fast a USB-C cable charges and moves files, plus a checker for the one in your hand.",
+    "videos": [
+      {
+        "title": "3 clues hidden on your USB-C cable",
+        "length": "34 seconds",
+        "still": "/usb-c.webp",
+        "youtube": "https://www.youtube.com/shorts/Y8tb6pZG-as",
+        "tiktok": "https://www.tiktok.com/@desk9tech/video/7724163119320157492",
+        "instagram": "https://www.instagram.com/reel/DheVzxZzzCx/",
+        "note": "My voice, with animation and music made with AI."
+      }
+    ],
+    "points": [
+      [
+        "The watts",
+        "Look for 60W or 240W. That is the most power the cable is rated for, so a 60W cable can hold back a big laptop charger."
+      ],
+      [
+        "The speed",
+        "Look for a Gbps number. 40 or 80 Gbps is what you want for a fast external drive."
+      ],
+      [
+        "No speed number",
+        "Plenty of these cables only move data at 480 megabits a second. That is over 80 times slower than a 40 Gbps cable, and the two can look the same."
+      ]
+    ],
+    "tool": "cable"
+  }
+]
