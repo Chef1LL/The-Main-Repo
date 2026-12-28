@@ -3,7 +3,7 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check, esc, footer, header, pages } from './src/pages.mjs';
+import { check, checkTopic, esc, footer, header, makePages } from './src/pages.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const read = (p, enc = 'utf8') => readFileSync(join(root, p), enc);
@@ -16,18 +16,22 @@ const real = json('content/reviews.json');
 const sample = preview && !real.length;
 const reviews = sample ? json('content/sample-reviews.json') : real;
 reviews.forEach(check);
+const topics = json('content/topics.json');
+topics.forEach(checkTopic);
+const pages = makePages(topics);
 const css = read('src/style.css'), js = read('src/app.js');
 const out = join(root, preview ? 'preview' : 'dist');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
 if (preview) {
-  const key = p => p === '/' ? 'home' : p.replaceAll('/', '');
+  const key = p => p === '/' ? 'home' : p.replaceAll('/', '-').slice(1, -1);
   const views = pages.filter(p => p.path !== '/404').map(p => `<main data-view="${key(p.path)}" hidden>${p.body(site, reviews, { sample })}</main>`).join('');
   const body = (header(site, '', data('static/logo.png', 'image/png')) + views + footer(site))
-    .replaceAll('href="/#cable-check"', 'href="#cable-check"').replaceAll('href="/"', 'href="#home"').replace(/href="\/(\w+)\/"/g, 'href="#$1"');
+    .replaceAll('href="/"', 'href="#home"').replace(/href="(\/[\w/-]+\/)"/g, (_, p) => `href="#${key(p)}"`)
+    .replace(/src="\/([\w-]+\.webp)"/g, (_, f) => `src="${data('static/' + f, 'image/webp')}"`);
   const route = `{const show=()=>{const h=location.hash.slice(1)||'home';let v=document.querySelector('[data-view="'+CSS.escape(h)+'"]');const inner=v?null:document.getElementById(h);v=v||inner?.closest('main')||document.querySelector('main');document.querySelectorAll('main').forEach(m=>m.hidden=m!==v);inner?inner.scrollIntoView():scrollTo(0,0)};addEventListener('hashchange',show);show()}`;
-  writeFileSync(join(out, 'index.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desk 9 Tech website preview</title><meta name="claude:search" content="Private preview of the Desk 9 Tech website: a home page with an illustrated orange desk, a USB-C cable checker, a product review shelf with sample entries, a page for brands, and a disclosure page."><style>${css.replace('/inter.woff2', data('static/inter.woff2', 'font/woff2'))}[hidden]{display:none!important}</style></head><body>${body}<script>${js}${route}</script></body></html>`);
+  writeFileSync(join(out, 'index.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desk 9 Tech website preview</title><meta name="claude:search" content="Private preview of the Desk 9 Tech website: a home page with an illustrated orange desk, a page for each video topic, a product review shelf with sample entries, a page for brands, and a disclosure page."><style>${css.replace('/inter.woff2', data('static/inter.woff2', 'font/woff2'))}[hidden]{display:none!important}</style></head><body>${body}<script>${js}${route}</script></body></html>`);
 } else {
   cpSync(join(root, 'static'), out, { recursive: true });
   writeFileSync(join(out, 'style.css'), css);
