@@ -1,8 +1,8 @@
 {
   const lamp = document.querySelector('.lampbtn');
   if (lamp) lamp.addEventListener('click', () => {
-    const night = document.body.classList.toggle('night');
-    lamp.setAttribute('aria-pressed', night);
+    const lit = document.body.classList.toggle('lit');
+    lamp.setAttribute('aria-pressed', lit);
   });
 
   const form = document.getElementById('cable');
