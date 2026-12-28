@@ -1,7 +1,7 @@
 // Desk objects from the Desk 9 banner. Each one stands on the bottom edge of its box.
 const svg = (w, h, body, cls = '') =>
-  `<svg class="obj ${cls}" viewBox="0 0 ${w} ${h}" style="--w:${w}" aria-hidden="true" fill="none" stroke="#16130f" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-const paper = '#fffbf3', sun = '#ffc42e', ink = '#16130f', orange = '#ff6a3d';
+  `<svg class="obj ${cls}" viewBox="0 0 ${w} ${h}" style="--w:${w}" aria-hidden="true" fill="none" stroke="var(--fg)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const paper = 'var(--panel)', sun = 'var(--mid)', ink = 'var(--fg)', orange = 'var(--mid)';
 
 export const icons = {
   speaker: svg(160, 236, `<rect x="6" y="6" width="148" height="224" rx="20" fill="${paper}"/><circle cx="80" cy="56" r="25" fill="${ink}" stroke="none"/><circle cx="80" cy="146" r="42" fill="${sun}"/>`),
