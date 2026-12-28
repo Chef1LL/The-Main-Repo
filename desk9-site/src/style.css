@@ -79,7 +79,7 @@ legend{font-weight:750;font-size:19px;padding:0;margin-bottom:12px}
 
 .brands{background:var(--panel)}
 .btn.alt{background:transparent;color:var(--fg)}.btn.alt:hover{background:var(--fg);color:var(--bg)}
-.still{display:block;width:100%;height:auto;border-radius:20px}
+.still{display:block;width:100%;height:auto;filter:grayscale(1);border-radius:20px}
 .topics{list-style:none;padding:0;margin-top:48px;display:grid;gap:40px}
 .topic{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center;text-decoration:none}
 .topic:hover h2{text-decoration:underline;text-decoration-thickness:4px}
