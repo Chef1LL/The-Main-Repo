@@ -1,5 +1,36 @@
 [
   {
+    "slug": "iphone-2007",
+    "name": "The first iPhone",
+    "title": "What $499 got you in 2007",
+    "desc": "What the first iPhone came with, and what a new one costs today.",
+    "videos": [
+      {
+        "title": "What $499 got you in 2007",
+        "length": "27 seconds",
+        "still": "/iphone-2007.webp",
+        "youtube": "https://www.youtube.com/shorts/6VG9OVCpR00",
+        "tiktok": "https://www.tiktok.com/@desk9tech/video/7724484079147568390",
+        "instagram": "https://www.instagram.com/reel/DhgkTcpS2D4/",
+        "note": "An AI version of my voice, with 3D and music made with AI."
+      }
+    ],
+    "points": [
+      [
+        "2007",
+        "$499 US bought 4GB of storage, a 3.5-inch screen and a 2-megapixel camera, with a two-year contract on top."
+      ],
+      [
+        "No apps yet",
+        "There was nothing to download. The App Store opened a year later, in July 2008."
+      ],
+      [
+        "Today",
+        "The iPhone 17e is $699 US with 256GB. That is $200 more for 64 times the storage. Prices are Apple's own, checked in December 2026, and not adjusted for inflation."
+      ]
+    ]
+  },
+  {
     "slug": "usb-c",
     "name": "USB-C cables",
     "title": "What your USB-C cable can really do",
