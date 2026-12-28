@@ -34,3 +34,11 @@
 [submodule "external/postiz"]
 	path = external/postiz
 	url = https://github.com/gitroomhq/postiz-app.git
+[submodule "external/cpp-3d-styles"]
+	path = external/cpp-3d-styles
+	url = https://github.com/petergpt/cpp-3d-styles.git
+	shallow = true
+[submodule "external/mengto-skills"]
+	path = external/mengto-skills
+	url = https://github.com/MengTo/Skills.git
+	shallow = true
