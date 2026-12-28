@@ -86,7 +86,7 @@ ${shelf(reviews)}
 ${s.joinbrands ? `<div class="row"><a class="btn" href="${web(s.joinbrands)}">Hire me on JoinBrands</a></div>` : ''}</div>
 <img class="portrait" src="/portrait.webp" alt="The creator behind Desk 9 Tech, in black glasses and a dark T-shirt" width="720" height="866"></div></section>
 <section><dl class="points"><div><dt>What I make</dt><dd>Vertical videos for YouTube Shorts, Instagram Reels and TikTok. Explainers, product demos and clips for your own channels.</dd></div>
-<div><dt>What to send</dt><dd>A link to the product, where the video will run, when you need it, and your budget if you have one.</dd></div>
+<div><dt>What to send</dt><dd>A link to the product, the deliverables you need (how many videos, how long, extra hooks, photos or raw footage), where they will run and for how long, your deadline, and your budget if you have one.</dd></div>
 <div><dt>What stays the same</dt><dd>Paid videos and free products are labelled. Paying for a video does not buy a review verdict.</dd></div></dl></section>` },
 
   { path: '/disclosure/', title: 'Disclosure and privacy | Desk 9 Tech', desc: 'How Desk 9 Tech makes money, how products are labelled, and what this site collects.',
