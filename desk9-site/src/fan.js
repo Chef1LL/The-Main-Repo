@@ -60,7 +60,7 @@ async function start() {
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const stage = document.querySelector('.stage'), pointer = new Vector2(9, 9), ray = new Raycaster();
-  let phone, vw, vh, shut = 0, open = calm.matches ? 1 : 0, px = 0, py = 0, last = 0, shown = false, visible = true;
+  let phone, vw, vh, left, column, shut = 0, open = calm.matches ? 1 : 0, px = 0, py = 0, last = 0, shown = false, visible = true;
 
   const size = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -71,6 +71,11 @@ async function start() {
     camera.updateProjectionMatrix();
     vh = 2 * 9 * Math.tan(MathUtils.degToRad(15)); vw = vh * camera.aspect;
     phone = w <= 860;
+    // Where the headline ends and how wide the page column is, in scene units, so the fan never sits behind the words.
+    const words = document.createRange();
+    words.selectNodeContents(document.querySelector('.stage h1'));
+    const unit = vw / w, end = Math.max(...[...words.getClientRects()].map(b => b.right));
+    left = (end + 28 - w / 2) * unit; column = Math.min(1200, w - 40) * unit;
   };
   const scrolled = () => clamp(-stage.getBoundingClientRect().top / (stage.offsetHeight - innerHeight || 1), 0, 1);
 
@@ -87,9 +92,9 @@ async function start() {
     if (hover && s < .5) { ray.setFromCamera(pointer, camera); hit = ray.intersectObjects(fan.children)[0]?.object.parent; }
 
     // Fan pivot when open, card position when shut: beside the words on a wide screen, clear of them on a phone.
-    const R = phone ? 2.1 : 2.5, scale = phone ? Math.min(vw / 4.7, .8) : Math.min(1.05, vw / 8.2);
-    const fx = phone ? .02 * vw : .215 * vw, fy = phone ? -.44 * vh : -.42 * vh;
-    const sx = phone ? 0 : .24 * vw, sy = phone ? .12 * vh : -.01 * vh, ss = phone ? Math.min(1.35, vh * .27) : Math.min(1.95, vh * .4);
+    const R = phone ? 2.1 : 2.5, scale = phone ? Math.min(vw / 4.7, .8) : Math.min(1.05, (vw / 2 - left) / 4.9);
+    const fx = phone ? .02 * vw : left + 2.74 * scale, fy = phone ? -.44 * vh : -.42 * vh;
+    const sx = phone ? 0 : .28 * column, sy = phone ? .12 * vh : -.01 * vh, ss = phone ? Math.min(1.35, vh * .27) : Math.min(1.95, vh * .4);
     const idle = calm.matches ? 0 : Math.sin(now / 2600) * .018;
     fan.rotation.set(-py * .05, px * .09, 0);
     for (const card of cards) {
@@ -107,6 +112,7 @@ async function start() {
 
   const run = () => renderer.setAnimationLoop(visible && !calm.matches ? draw : null);
   const still = () => { if (calm.matches) draw(performance.now()); };
+  await document.fonts.ready;
   size(); draw(performance.now()); run();
   new ResizeObserver(() => { size(); draw(performance.now()); }).observe(canvas);
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; run(); }).observe(canvas);
