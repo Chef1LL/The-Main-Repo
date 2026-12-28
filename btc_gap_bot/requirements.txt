@@ -1,0 +1,5 @@
+numpy>=1.26
+pandas>=2.1
+requests>=2.31
+coinbase-advanced-py>=1.8   # only needed for --live
+pytest>=8                   # tests
