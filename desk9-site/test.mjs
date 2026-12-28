@@ -1,7 +1,7 @@
 // node --test desk9-site/test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { check, checkTopic, makePages } from './src/pages.mjs';
 
@@ -43,4 +43,12 @@ test('every topic gets its own page, listed under Videos', () => {
 test('the JoinBrands link shows only when it is set', () => {
   assert.match(render('/brands/', []), /joinbrands\.com\/@desk9tech/);
   assert.doesNotMatch(render('/brands/', [], { ...site, joinbrands: '' }), /JoinBrands/);
+});
+test('pictures and scripts the pages ask for are in the build', () => {
+  for (const page of ['index.html', 'videos/index.html', ...topics.map(t => `videos/${t.slug}/index.html`)]) {
+    const html = readFileSync(dir + 'dist/' + page, 'utf8');
+    for (const [, f] of html.matchAll(/(?:src|data-front)="(\/[^"]+)"/g)) assert.ok(existsSync(dir + 'dist' + f), `${page} needs ${f}`);
+  }
+  assert.match(readFileSync(dir + 'dist/index.html', 'utf8'), /fan\.js/);
+  assert.doesNotMatch(readFileSync(dir + 'dist/videos/index.html', 'utf8'), /fan\.js/);
 });

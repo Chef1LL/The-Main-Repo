@@ -3,12 +3,14 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildSync } from 'esbuild';
 import { check, checkTopic, esc, footer, header, makePages } from './src/pages.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const read = (p, enc = 'utf8') => readFileSync(join(root, p), enc);
 const json = p => JSON.parse(read(p));
 const data = (p, type) => `data:${type};base64,${read(p, 'base64')}`;
+const bundle = name => buildSync({ entryPoints: [join(root, `src/${name}.js`)], bundle: true, minify: true, format: 'iife', target: 'es2020', legalComments: 'inline', external: ['/fan.js'], write: false }).outputFiles[0].text;
 const preview = process.argv.includes('--preview');
 
 const site = json('content/site.json');
@@ -19,7 +21,7 @@ reviews.forEach(check);
 const topics = json('content/topics.json');
 topics.forEach(checkTopic);
 const pages = makePages(topics);
-const css = read('src/style.css'), js = read('src/app.js');
+const css = read('src/style.css'), js = bundle('app');
 const out = join(root, preview ? 'preview' : 'dist');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -36,10 +38,11 @@ if (preview) {
   cpSync(join(root, 'static'), out, { recursive: true });
   writeFileSync(join(out, 'style.css'), css);
   writeFileSync(join(out, 'app.js'), js);
+  writeFileSync(join(out, 'fan.js'), bundle('fan'));
   for (const p of pages) {
     const url = site.url + p.path, missing = p.path === '/404';
     const head = missing ? '<meta name="robots" content="noindex">' : `<meta name="description" content="${esc(p.desc)}"><link rel="canonical" href="${esc(url)}"><meta property="og:title" content="${esc(p.title)}"><meta property="og:description" content="${esc(p.desc)}"><meta property="og:url" content="${esc(url)}"><meta property="og:type" content="website"><meta property="og:image" content="${esc(site.url)}/share.png"><meta name="twitter:card" content="summary_large_image">`;
-    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(p.title)}</title>${head}<meta name="theme-color" content="#0a0a0a"><link rel="icon" href="/logo.png"><link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css"></head><body><a class="skip" href="#main">Skip to content</a>${header(site, p.path, '/logo.png')}<main id="main">${p.body(site, reviews, {})}</main>${footer(site)}<script src="/app.js"></script></body></html>\n`;
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(p.title)}</title>${head}<meta name="theme-color" content="#0a0a0a"><link rel="icon" href="/logo.png"><link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>${p.path === '/' ? '<script src="/fan.js" defer></script>' : ''}</head><body><a class="skip" href="#main">Skip to content</a>${header(site, p.path, '/logo.png')}<main id="main">${p.body(site, reviews, {})}</main>${footer(site)}</body></html>\n`;
     const file = join(out, missing ? '404.html' : join(p.path, 'index.html'));
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, html);

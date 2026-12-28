@@ -50,7 +50,7 @@ export function checkTopic(t) {
 }
 
 const topicPath = t => `/videos/${t.slug}/`;
-const still = (v, cls = '') => `<img class="still ${cls}" src="${esc(v.still)}" alt="" width="720" height="1280">`;
+const still = v => `<span class="frame"><img class="still" src="${esc(v.still)}" alt="" width="720" height="1280"></span>`;
 const topicCard = t => `<li><a class="topic" href="${topicPath(t)}">${still(t.videos[0])}<div><h2>${esc(t.name)}</h2><p class="lede">${esc(t.desc)}</p></div></a></li>`;
 const video = v => `<div class="video"><a class="play" href="${web(v.youtube)}" aria-label="Watch ${esc(v.title)} on YouTube">${still(v)}<svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="44"/><path d="M39 30v36l30-18z"/></svg></a>
 <div><h2>${esc(v.title)}</h2><p class="lede">${esc(v.length)}. ${esc(v.note)}</p><div class="row"><a class="btn" href="${web(v.youtube)}">Watch on YouTube</a>${v.tiktok ? `<a class="btn alt" href="${web(v.tiktok)}">TikTok</a>` : ''}${v.instagram ? `<a class="btn alt" href="${web(v.instagram)}">Instagram</a>` : ''}</div></div></div>`;
@@ -62,10 +62,11 @@ ${t.tool ? tools[t.tool] : ''}` });
 
 export const makePages = topics => [
   { path: '/', title: 'Desk 9 Tech: tech explained in under a minute', desc: 'Short videos that explain the chargers, cables and gadgets on your desk, minus the jargon.',
-    body: () => `<div class="hero"><h1>Tech explained in under a minute</h1>
-<div class="row"><a class="btn" href="/videos/">Watch the videos</a></div>
-<div class="desk">${icons.charger}${icons.laptop}
-<button class="lampbtn" type="button" aria-pressed="false" aria-label="Desk lamp">${icons.lamp}<span class="beam"></span></button></div><div class="edge"></div></div>` },
+    body: () => { const t = topics[0], v = t.videos[0]; return `<div class="stage"><div class="view"><img class="flat" src="${esc(v.still)}" alt="" width="720" height="1280"><canvas id="fan" data-front="${esc(v.still)}" aria-hidden="true"></canvas></div>
+<section class="panel"><div><h1>Tech explained in under a minute</h1>
+<div class="row"><a class="btn" href="/videos/">Watch the videos</a></div></div></section>
+<section class="panel"><div><h2>${esc(v.title)}</h2><p class="lede">${esc(t.desc)}</p>
+<div class="row"><a class="btn" href="${topicPath(t)}">See the newest video</a></div></div></section></div>`; } },
 
   { path: '/videos/', title: 'Videos | Desk 9 Tech', desc: 'Every Desk 9 video, grouped by topic.',
     body: () => `<div class="page"><h1>Videos</h1><p class="lede">Pick a topic for the video, the short version and anything useful to go with it.</p>
@@ -76,7 +77,7 @@ export const makePages = topics => [
     body: (s, reviews, o) => `<div class="page"><h1>Reviews</h1>
 <p class="lede">Everything here has been on my desk. Each one gets a plain verdict: keep it, only if, or skip it.</p>${sampleNote(o)}
 ${shelf(reviews)}
-<div class="two" style="margin-top:88px"><div><h3>How I got it is always listed</h3><p>Every review says whether I bought the product, borrowed it, or was sent it by the brand.</p></div>
+<div class="two far"><div><h3>How I got it is always listed</h3><p>Every review says whether I bought the product, borrowed it, or was sent it by the brand.</p></div>
 <div><h3>Affiliate links are marked</h3><p>If a link pays me a commission, it says so right beside the button. <a href="/disclosure/">Read the full disclosure</a>.</p></div></div></div>` },
 
   { path: '/brands/', title: 'Work with me | Desk 9 Tech', desc: 'Short vertical videos about tech products, for brands.',
